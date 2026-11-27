@@ -5,6 +5,7 @@ import {
   Routes,
   Route,
   Link,
+  Navigate,
   useNavigate,
   useLocation,
 } from "react-router-dom";
@@ -66,6 +67,19 @@ const isLiveShift = (s) => {
 };
 
 const fmtAud = (n) => `$${n} AUD`;
+
+// ── iOS App Store build detection ─────────────────────────────────────────────
+// The iOS wrapper marks itself two ways: it injects window.__SS_IOS_APP = true at
+// document start and appends "ScriptShiftiOS" to the user agent.
+// App Store guideline 3.1.1: the iOS build must not show prices, take payment, or
+// point users to an external way to pay. Everything price- or payment-related is
+// therefore hidden when IS_IOS_APP is true. Web and Android are unaffected.
+const IS_IOS_APP = (() => {
+  try {
+    return typeof window !== "undefined" &&
+      (window.__SS_IOS_APP === true || /ScriptShiftiOS/i.test(navigator.userAgent || ""));
+  } catch (e) { return false; }
+})();
 
 // Detect shift type from the start date — weekend, or emergency if within 2 days.
 const detectShiftType = (dateStr) => {
@@ -596,6 +610,8 @@ function PostView() {
   };
 
   const handlePay = async () => {
+    // Never start a checkout or a posting from inside the iOS app (guideline 3.1.1).
+    if (IS_IOS_APP) return;
     const sessionUser = JSON.parse(localStorage.getItem("ss_user") || "null");
     const t = localStorage.getItem("ss_token");
 
@@ -1996,6 +2012,8 @@ function ForPharmacists() {
 // /for-pharmacy-owners landing page
 // ============================================================================
 function ForPharmacyOwners() {
+  // This page is a pricing/marketing page, so it is never shown inside the iOS app.
+  if (IS_IOS_APP) return <Navigate to="/browse" replace />;
   const s = {
     page:{ maxWidth:960,margin:"0 auto",padding:"60px 24px 80px",fontFamily:"'Outfit',sans-serif",color:T.white },
     hero:{ textAlign:"center",padding:"24px 0 48px" },
@@ -2212,7 +2230,7 @@ function NavBar() {
     { path:"/post", l:"Post a Shift" },
    { path:"/applications", l:`Applications${applied.size ? ` (${[...applied].filter(id => shifts.some(s => s.id === id && isLiveShift(s))).length || ""})` : ""}` },
     { path:"/profile", l: user ? (user.user_metadata?.full_name?.split(" ")[0]||"Profile") : "Sign In" },
-  ];
+  ].filter(n => !(IS_IOS_APP && n.path === "/post"));
 
   const isAppRoute = ["/browse","/post","/applications","/profile"].includes(location.pathname);
   if (!isAppRoute) return null;
@@ -2250,10 +2268,10 @@ function Footer() {
             <div>
               <div style={{ fontSize:11,fontWeight:700,color:T.dimmer,letterSpacing:1,textTransform:"uppercase",marginBottom:10 }}>Platform</div>
               <div style={{ marginBottom:8 }}><Link to="/for-pharmacists" style={{ fontSize:13,color:T.dim,textDecoration:"none" }}>For Pharmacists</Link></div>
-              <div style={{ marginBottom:8 }}><Link to="/for-pharmacy-owners" style={{ fontSize:13,color:T.dim,textDecoration:"none" }}>For Pharmacy Owners</Link></div>
+              {!IS_IOS_APP && <div style={{ marginBottom:8 }}><Link to="/for-pharmacy-owners" style={{ fontSize:13,color:T.dim,textDecoration:"none" }}>For Pharmacy Owners</Link></div>}
               <div style={{ marginBottom:8 }}><Link to="/for-roster-managers" style={{ fontSize:13,color:T.dim,textDecoration:"none" }}>For HR Managers</Link></div>
               <div style={{ marginBottom:8 }}><Link to="/browse" style={{ fontSize:13,color:T.dim,textDecoration:"none" }}>Browse Shifts</Link></div>
-              <div style={{ marginBottom:8 }}><Link to="/post" style={{ fontSize:13,color:T.dim,textDecoration:"none" }}>Post a Shift</Link></div>
+              {!IS_IOS_APP && <div style={{ marginBottom:8 }}><Link to="/post" style={{ fontSize:13,color:T.dim,textDecoration:"none" }}>Post a Shift</Link></div>}
               <div style={{ marginBottom:8 }}><span onClick={()=>setShowAuth(true)} style={{ fontSize:13,color:T.dim,cursor:"pointer" }}>Sign In / Register</span></div>
             </div>
             <div>
@@ -2361,8 +2379,14 @@ function BrowseRoute() {
           <div style={{ gridColumn:"1/-1",textAlign:"center",padding:"60px 20px",color:T.dim }}>
             <div style={{ fontSize:48,marginBottom:10,opacity:0.4 }}>💊</div>
             <div style={{ fontFamily:"'Playfair Display',serif",fontSize:22,color:T.white,marginBottom:8 }}>No shifts posted yet</div>
-            <div style={{ fontSize:14,lineHeight:1.7,maxWidth:380,margin:"0 auto",marginBottom:12 }}>ScriptShift WA is open for business. Be the first pharmacy owner to post a shift.</div>
-            <button onClick={()=>navigate("/post")} style={{ background:T.amber,color:"#000",border:"none",borderRadius:9,padding:"12px 28px",fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"'Outfit',sans-serif" }}>Post the First Shift →</button>
+            {IS_IOS_APP ? (
+              <div style={{ fontSize:14,lineHeight:1.7,maxWidth:380,margin:"0 auto",marginBottom:12 }}>There are no shifts matching your filters right now. Check back soon.</div>
+            ) : (
+              <>
+                <div style={{ fontSize:14,lineHeight:1.7,maxWidth:380,margin:"0 auto",marginBottom:12 }}>ScriptShift WA is open for business. Be the first pharmacy owner to post a shift.</div>
+                <button onClick={()=>navigate("/post")} style={{ background:T.amber,color:"#000",border:"none",borderRadius:9,padding:"12px 28px",fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"'Outfit',sans-serif" }}>Post the First Shift →</button>
+              </>
+            )}
           </div>
         ) : filtered.map((s,i)=>(
           <ShiftCard key={s.id} shift={s} applied={applied.has(s.id)} onApply={handleApply} user={user} token={token} animDelay={i*0.06} onWithdraw={withdrawShift} onMarkFilled={markFilled} />
@@ -2396,10 +2420,27 @@ function ProfileRoute() {
   );
 }
 
+// Shown instead of PostView inside the iOS app. No prices, no payment, no links
+// or calls to action pointing to another way to pay.
+function IOSPostingNotice() {
+  const navigate = useNavigate();
+  return (
+    <div style={{ maxWidth:600,animation:"fadeUp 0.3s ease" }}>
+      <div style={{ fontFamily:"'Playfair Display',serif",fontSize:28,color:T.white,marginBottom:6 }}>Post a Shift</div>
+      <div style={{ background:T.bgCard,borderRadius:14,padding:28,border:`1px solid ${T.border}` }}>
+        <div style={{ fontSize:14,color:T.dim,lineHeight:1.7,marginBottom:20 }}>
+          Posting shifts isn't available in the iOS app. You can still browse live shifts, manage your applications and update your profile here.
+        </div>
+        <button onClick={()=>navigate("/browse")} style={{ background:T.amber,color:"#000",border:"none",borderRadius:9,padding:"12px 28px",fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"'Outfit',sans-serif" }}>Browse Shifts →</button>
+      </div>
+    </div>
+  );
+}
+
 function PostRoute() {
   return (
     <div style={{ maxWidth:980,margin:"0 auto",padding:"32px 20px 80px" }}>
-      <PostView />
+      {IS_IOS_APP ? <IOSPostingNotice /> : <PostView />}
     </div>
   );
 }
@@ -2424,7 +2465,7 @@ function Home() {
       <p style={s.sub}>The real-time pharmacy shift marketplace connecting AHPRA-registered locum pharmacists with pharmacy owners across WA.</p>
       <div style={s.group}>
         <Link to="/for-pharmacists" style={s.cta}>I'm a Pharmacist</Link>
-        <Link to="/for-pharmacy-owners" style={s.ctaAlt}>I'm a Pharmacy Owner</Link>
+        {!IS_IOS_APP && <Link to="/for-pharmacy-owners" style={s.ctaAlt}>I'm a Pharmacy Owner</Link>}
         <Link to="/for-roster-managers" style={{...s.ctaAlt, borderColor:T.mint, color:T.mintText}}>I'm an HR Manager</Link>
       </div>
     </div>
