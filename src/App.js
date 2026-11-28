@@ -360,7 +360,7 @@ function AuthModal({ onClose, onSuccess }) {
             <label style={s.label}>I am registering as *</label>
             <div style={s.chipRow}>
               <div style={s.chip(form.role==="pharmacist")} onClick={()=>setForm(p=>({...p,role:"pharmacist"}))}>💊 Pharmacist</div>
-              <div style={s.chip(form.role==="roster_manager")} onClick={()=>setForm(p=>({...p,role:"roster_manager"}))}>📋 HR Manager</div>
+              {!IS_IOS_APP && <div style={s.chip(form.role==="roster_manager")} onClick={()=>setForm(p=>({...p,role:"roster_manager"}))}>📋 HR Manager</div>}
             </div>
             {form.role==="roster_manager" && (
               <div style={s.infoBox}>
@@ -2114,6 +2114,8 @@ function ForPharmacyOwners() {
 // ============================================================================
 function ForRosterManagers() {
   const { openAuthAs } = useApp();
+  // HR Managers exist to post shifts, which the iOS app doesn't offer, so this page is hidden there.
+  if (IS_IOS_APP) return <Navigate to="/browse" replace />;
   const s = {
     page:{ maxWidth:960,margin:"0 auto",padding:"60px 24px 80px",fontFamily:"'Outfit',sans-serif",color:T.white },
     hero:{ textAlign:"center",padding:"24px 0 48px" },
@@ -2269,7 +2271,7 @@ function Footer() {
               <div style={{ fontSize:11,fontWeight:700,color:T.dimmer,letterSpacing:1,textTransform:"uppercase",marginBottom:10 }}>Platform</div>
               <div style={{ marginBottom:8 }}><Link to="/for-pharmacists" style={{ fontSize:13,color:T.dim,textDecoration:"none" }}>For Pharmacists</Link></div>
               {!IS_IOS_APP && <div style={{ marginBottom:8 }}><Link to="/for-pharmacy-owners" style={{ fontSize:13,color:T.dim,textDecoration:"none" }}>For Pharmacy Owners</Link></div>}
-              <div style={{ marginBottom:8 }}><Link to="/for-roster-managers" style={{ fontSize:13,color:T.dim,textDecoration:"none" }}>For HR Managers</Link></div>
+              {!IS_IOS_APP && <div style={{ marginBottom:8 }}><Link to="/for-roster-managers" style={{ fontSize:13,color:T.dim,textDecoration:"none" }}>For HR Managers</Link></div>}
               <div style={{ marginBottom:8 }}><Link to="/browse" style={{ fontSize:13,color:T.dim,textDecoration:"none" }}>Browse Shifts</Link></div>
               {!IS_IOS_APP && <div style={{ marginBottom:8 }}><Link to="/post" style={{ fontSize:13,color:T.dim,textDecoration:"none" }}>Post a Shift</Link></div>}
               <div style={{ marginBottom:8 }}><span onClick={()=>setShowAuth(true)} style={{ fontSize:13,color:T.dim,cursor:"pointer" }}>Sign In / Register</span></div>
@@ -2466,7 +2468,7 @@ function Home() {
       <div style={s.group}>
         <Link to="/for-pharmacists" style={s.cta}>I'm a Pharmacist</Link>
         {!IS_IOS_APP && <Link to="/for-pharmacy-owners" style={s.ctaAlt}>I'm a Pharmacy Owner</Link>}
-        <Link to="/for-roster-managers" style={{...s.ctaAlt, borderColor:T.mint, color:T.mintText}}>I'm an HR Manager</Link>
+        {!IS_IOS_APP && <Link to="/for-roster-managers" style={{...s.ctaAlt, borderColor:T.mint, color:T.mintText}}>I'm an HR Manager</Link>}
       </div>
     </div>
   );
