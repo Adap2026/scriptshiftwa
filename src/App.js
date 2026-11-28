@@ -2276,7 +2276,7 @@ function Footer() {
             </div>
             <div>
               <div style={{ fontSize:11,fontWeight:700,color:T.dimmer,letterSpacing:1,textTransform:"uppercase",marginBottom:10 }}>Legal</div>
-              {[["Terms of Service","terms"],["Privacy Policy","privacy"],["Refund Policy","refund"]].map(([l,k])=>(
+              {[["Terms of Service","terms"],["Privacy Policy","privacy"],["Refund Policy","refund"]].filter(([,k])=>!(IS_IOS_APP && k==="refund")).map(([l,k])=>(
                 <div key={k} style={{ marginBottom:8 }}>
                   <span onClick={()=>setLegalDoc(k)} style={{ fontSize:13,color:T.dim,cursor:"pointer" }}>{l}</span>
                 </div>
@@ -2293,7 +2293,7 @@ function Footer() {
         <div style={{ borderTop:`1px solid ${T.border}`,paddingTop:16,display:"flex",justifyContent:"space-between",flexWrap:"wrap",gap:10 }}>
           <div style={{ fontSize:11,color:T.dimmer }}>© 2026 ScriptShift Technologies Pty Ltd. All rights reserved.</div>
           <div style={{ fontSize:11,color:T.dimmer,display:"flex",gap:16 }}>
-            {[["Terms","terms"],["Privacy","privacy"],["Refunds","refund"]].map(([l,k])=>(
+            {[["Terms","terms"],["Privacy","privacy"],["Refunds","refund"]].filter(([,k])=>!(IS_IOS_APP && k==="refund")).map(([l,k])=>(
               <span key={k} onClick={()=>setLegalDoc(k)} style={{ cursor:"pointer",textDecoration:"underline" }}>{l}</span>
             ))}
           </div>
