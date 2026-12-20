@@ -104,7 +104,7 @@ const supaHeaders = (token) => ({
   "Authorization": `Bearer ${token || SUPA_KEY}`,
 });
 
-const supaSignUp = async ({ email, password, fullName, ahpra, phone, software, regions, minRate, openToTravel, role = "pharmacist" }) => {
+const supaSignUp = async ({ email, password, fullName, ahpra, phone, software, regions, minRate, openToTravel, marketingOptIn = false, role = "pharmacist" }) => {
   const res = await fetch(`${SUPA_URL}/auth/v1/signup`, {
     method:"POST",
     headers:{ "Content-Type":"application/json", "apikey":SUPA_KEY },
@@ -112,8 +112,8 @@ const supaSignUp = async ({ email, password, fullName, ahpra, phone, software, r
       email, password,
       options: { emailRedirectTo: "https://www.scriptshiftwa.com.au/browse" },
       data: role === "roster_manager"
-        ? { full_name:fullName, phone, role:"roster_manager" }
-        : { full_name:fullName, ahpra_number:ahpra, phone, software, role:"pharmacist", regions, min_rate:minRate, open_to_travel:openToTravel }
+        ? { full_name:fullName, phone, role:"roster_manager", marketing_opt_in:marketingOptIn }
+        : { full_name:fullName, ahpra_number:ahpra, phone, software, role:"pharmacist", regions, min_rate:minRate, open_to_travel:openToTravel, marketing_opt_in:marketingOptIn }
     })
   });
   const data = await res.json();
@@ -161,6 +161,7 @@ function AuthModal({ onClose, onSuccess }) {
     email:"", password:"", confirmPassword:"",
     fullName:"", phone:"", ahpra:"",
     software:[], minRate:"60", regions:[], openToTravel:false,
+    marketingOptIn:false,
     role:initialRole,
   });
 
@@ -279,6 +280,7 @@ function AuthModal({ onClose, onSuccess }) {
         regions: form.regions.join(", "),
         minRate: form.minRate,
         openToTravel: form.openToTravel,
+        marketingOptIn: form.marketingOptIn,
         role: form.role,
       });
       if (data.access_token) {
@@ -383,6 +385,15 @@ function AuthModal({ onClose, onSuccess }) {
             </div>
             <label style={s.label}>Phone Number</label>
             <input style={s.input} type="tel" placeholder="04XX XXX XXX" value={form.phone} onChange={set("phone")} />
+            <label style={{ display:"flex",alignItems:"flex-start",gap:10,cursor:"pointer",margin:"2px 0 12px" }}>
+              <input type="checkbox" checked={form.marketingOptIn}
+                onChange={e=>setForm(p=>({...p,marketingOptIn:e.target.checked}))}
+                style={{ accentColor:T.amber,width:16,height:16,marginTop:2,flexShrink:0 }} />
+              <span style={{ fontSize:13,color:T.white,lineHeight:1.5 }}>
+                Send me ScriptShift news and tips
+                <span style={{ display:"block",fontSize:11,color:T.dimmer }}>Optional. Unsubscribe any time. Account and shift emails are sent either way.</span>
+              </span>
+            </label>
             <button style={s.btn(form.role==="roster_manager"?T.mint:T.amber)} onClick={handleSignUpStep1} disabled={loading}>
               {form.role==="roster_manager" ? (loading ? "Creating account…" : "✓ Create My Account") : "Continue →"}
             </button>
@@ -970,6 +981,58 @@ function DeleteAccountSection({ token, onDeleted }) {
   );
 }
 
+// ── MARKETING PREFERENCE (news & tips opt-in) ────────────────────────────────
+function MarketingPreference({ user, token }) {
+  const [optIn, setOptIn]     = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving]   = useState(false);
+  const [msg, setMsg]         = useState("");
+
+  useEffect(()=>{
+    if (!user?.id) return;
+    const t = token || localStorage.getItem("ss_token");
+    fetch(`${SUPA_URL}/rest/v1/profiles?id=eq.${user.id}&select=marketing_opt_in`, {
+      headers: { "apikey": SUPA_KEY, "Authorization": `Bearer ${t}` }
+    })
+      .then(r => r.json())
+      .then(d => { if (Array.isArray(d) && d[0]) setOptIn(!!d[0].marketing_opt_in); })
+      .catch(()=>{})
+      .finally(()=>setLoading(false));
+  }, [user?.id, token]);
+
+  const handleChange = async (e) => {
+    const next = e.target.checked;
+    setSaving(true); setMsg("");
+    try {
+      const t = token || localStorage.getItem("ss_token");
+      const res = await fetch(`${SUPA_URL}/rest/v1/profiles?id=eq.${user.id}`, {
+        method: "PATCH",
+        headers: { ...supaHeaders(t), "Prefer": "return=minimal" },
+        body: JSON.stringify({ marketing_opt_in: next, marketing_opt_in_at: next ? new Date().toISOString() : null }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      setOptIn(next);
+      setMsg(next ? "You're subscribed to news and tips." : "You're unsubscribed from news and tips.");
+    } catch(err) {
+      console.warn("Marketing preference save failed:", err);
+      setMsg("Couldn't save. Please try again.");
+    }
+    setSaving(false);
+  };
+
+  if (loading) return null;
+  return (
+    <div style={{ background:T.bg,borderRadius:10,padding:"14px 16px",border:`1px solid ${T.border}`,marginBottom:12 }}>
+      <label style={{ display:"flex",alignItems:"center",gap:10,cursor:"pointer",fontSize:13,color:T.white }}>
+        <input type="checkbox" checked={optIn} disabled={saving} onChange={handleChange}
+          style={{ accentColor:T.amber,width:16,height:16 }} />
+        Send me ScriptShift news and tips
+      </label>
+      {msg && <div style={{ fontSize:12,color:T.dim,marginTop:6,marginLeft:26 }}>{msg}</div>}
+    </div>
+  );
+}
+
 // ── PROFILE VIEW ──────────────────────────────────────────────────────────────
 function ProfileView({ user, token, onSignOut }) {
   const meta = user?.user_metadata || {};
@@ -1075,6 +1138,7 @@ function ProfileView({ user, token, onSignOut }) {
               <div style={{ fontSize:13,color:T.dim,lineHeight:1.6 }}>You'll be notified when new shifts match your location and software preferences.</div>
             </div>
             <CalendarSubscribe user={user} />
+            <MarketingPreference user={user} token={token} />
             <DeleteAccountSection token={token} onDeleted={onSignOut} />
             <button onClick={onSignOut} style={{ width:"100%",padding:"10px 0",borderRadius:8,border:`1px solid ${T.border}`,background:"transparent",color:T.dim,fontSize:13,fontWeight:600,cursor:"pointer",fontFamily:"'Outfit',sans-serif" }}>
               Sign Out
