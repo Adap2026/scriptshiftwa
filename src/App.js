@@ -1643,6 +1643,15 @@ function OwnerApplicationsDashboard({ user, token, shifts }) {
         body: JSON.stringify({ status: newStatus })
       });
       setApps(prev => prev.map(a => a.id === appId ? Object.assign({}, a, {status: newStatus}) : a));
+
+      // Email the pharmacist ("Shift confirmed") and the owner ("Shift filled").
+      if (newStatus === "accepted") {
+        fetch("/api/notify-acceptance", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ applicationId: appId }),
+        }).catch(e => console.warn("notify-acceptance failed:", e));
+      }
     } catch(e) { console.warn(e); }
   };
 
