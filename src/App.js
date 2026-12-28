@@ -147,6 +147,27 @@ const supaUpdateProfile = async (token, userId, updates) => {
   });
 };
 
+// Change a shift's status and confirm the database actually accepted it.
+// Throws a readable error if the request fails or no row was updated
+// (e.g. a check constraint rejects the value, or RLS blocks the change).
+const updateShiftStatus = async (token, shiftId, status) => {
+  const res = await fetch(`${SUPA_URL}/rest/v1/shifts?id=eq.${shiftId}`, {
+    method: "PATCH",
+    headers: { ...supaHeaders(token), "Prefer": "return=representation" },
+    body: JSON.stringify({ status }),
+  });
+  if (!res.ok) {
+    let msg = `Error ${res.status}`;
+    try { const d = await res.json(); msg = d.message || d.hint || msg; } catch(e) {}
+    throw new Error(msg);
+  }
+  const rows = await res.json().catch(() => []);
+  if (!Array.isArray(rows) || rows.length === 0) {
+    throw new Error("The shift wasn't updated. You may not have permission to change it.");
+  }
+  return rows[0];
+};
+
 const fmt12 = (t) => { const [h,m]=t.split(":"); const hr=+h; return `${hr>12?hr-12:hr||12}:${m}${hr>=12?"pm":"am"}`; };
 
 // ── AUTH MODAL ────────────────────────────────────────────────────────────────
@@ -1658,43 +1679,33 @@ function OwnerApplicationsDashboard({ user, token, shifts }) {
   const closeShift = async (shiftId) => {
     if (!window.confirm("Mark this shift as filled? It will be removed from the live board and no further applications will be accepted.")) return;
     try {
-      await fetch(SUPA_URL + "/rest/v1/shifts?id=eq." + shiftId, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          "apikey": SUPA_KEY,
-          "Authorization": "Bearer " + (token || SUPA_KEY),
-          "Prefer": "return=minimal"
-        },
-        body: JSON.stringify({ status: "filled" })
-      });
+      await updateShiftStatus(token, shiftId, "filled");
       setApps(prev => prev.filter(a => a.shift_id !== shiftId));
-    } catch(e) { console.warn(e); }
+      loadShifts();
+    } catch(e) {
+      console.warn("Mark as filled failed:", e);
+      window.alert("Couldn't mark this shift as filled: " + e.message);
+    }
   };
 
   const withdrawShift = async (shiftId) => {
     if (!window.confirm("Withdraw this shift? It will be removed from the live board and all applications will be cancelled.")) return;
     try {
-      await fetch(SUPA_URL + "/rest/v1/shifts?id=eq." + shiftId, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          "apikey": SUPA_KEY,
-          "Authorization": "Bearer " + (token || SUPA_KEY),
-          "Prefer": "return=minimal"
-        },
-        body: JSON.stringify({ status: "withdrawn" })
-      });
-      await fetch(SUPA_URL + "/rest/v1/applications?shift_id=eq." + shiftId, {
+      await updateShiftStatus(token, shiftId, "withdrawn");
+      const del = await fetch(SUPA_URL + "/rest/v1/applications?shift_id=eq." + shiftId, {
         method: "DELETE",
         headers: {
           "apikey": SUPA_KEY,
           "Authorization": "Bearer " + (token || SUPA_KEY),
         }
       });
+      if (!del.ok) console.warn("Withdrawn, but applications weren't cleared:", del.status, await del.text());
       setApps(prev => prev.filter(a => a.shift_id !== shiftId));
       loadShifts();
-    } catch(e) { console.warn(e); }
+    } catch(e) {
+      console.warn("Withdraw failed:", e);
+      window.alert("Couldn't withdraw this shift: " + e.message);
+    }
   };
 
   return (
@@ -2397,29 +2408,28 @@ function BrowseRoute() {
   const markFilled = async (shiftId) => {
     if (!window.confirm("Mark this shift as filled? It will be removed from the live board and no further applications will be accepted.")) return;
     try {
-      await fetch(SUPA_URL + "/rest/v1/shifts?id=eq." + shiftId, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json", "apikey": SUPA_KEY, "Authorization": "Bearer " + (token || SUPA_KEY), "Prefer": "return=minimal" },
-        body: JSON.stringify({ status: "filled" })
-      });
+      await updateShiftStatus(token, shiftId, "filled");
       loadShifts();
-    } catch(e) { console.warn(e); }
+    } catch(e) {
+      console.warn("Mark as filled failed:", e);
+      window.alert("Couldn't mark this shift as filled: " + e.message);
+    }
   };
 
   const withdrawShift = async (shiftId) => {
     if (!window.confirm("Withdraw this shift? It will be removed from the live board and all applications will be cancelled.")) return;
     try {
-      await fetch(SUPA_URL + "/rest/v1/shifts?id=eq." + shiftId, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json", "apikey": SUPA_KEY, "Authorization": "Bearer " + (token || SUPA_KEY), "Prefer": "return=minimal" },
-        body: JSON.stringify({ status: "withdrawn" })
-      });
-      await fetch(SUPA_URL + "/rest/v1/applications?shift_id=eq." + shiftId, {
+      await updateShiftStatus(token, shiftId, "withdrawn");
+      const del = await fetch(SUPA_URL + "/rest/v1/applications?shift_id=eq." + shiftId, {
         method: "DELETE",
         headers: { "apikey": SUPA_KEY, "Authorization": "Bearer " + (token || SUPA_KEY) }
       });
+      if (!del.ok) console.warn("Withdrawn, but applications weren't cleared:", del.status, await del.text());
       loadShifts();
-    } catch(e) { console.warn(e); }
+    } catch(e) {
+      console.warn("Withdraw failed:", e);
+      window.alert("Couldn't withdraw this shift: " + e.message);
+    }
   };
 
   return (
